@@ -1,6 +1,6 @@
 [package]
 name = "perrinn-apex-launcher"
-version = "0.1.0"
+version = "0.1.1"
 description = "PERRINN APEX Launcher"
 authors = ["APEX Race Tech"]
 edition = "2021"
