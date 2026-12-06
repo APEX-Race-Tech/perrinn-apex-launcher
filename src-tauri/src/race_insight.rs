@@ -12,6 +12,11 @@ pub const EXE_NAME: &str = "RACE Insight.exe";
 /// Registry key written by the RACE Insight installer (HKCU for a per-user install, HKLM for all users).
 pub const INSTALL_KEY: &str = r"Software\5b6e3a16-fb38-5bd8-a6b8-0aaeccac286f";
 pub const INSTALL_VALUE: &str = "InstallLocation";
+/// Uninstall entry of the same installer: `InstallLocation` is often empty there, so the folder is
+/// also taken from `DisplayIcon` and `UninstallString`. `DisplayVersion` gives the version.
+pub const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\5b6e3a16-fb38-5bd8-a6b8-0aaeccac286f";
+/// First RACE Insight version that knows `--background`. Older ones open their normal window.
+pub const MIN_BACKGROUND_VERSION: (u32, u32, u32) = (0, 4, 6);
 /// RACE Insight starts with no window, shows its tray icon and records the run.
 /// A second start while it is running only turns recording on.
 pub const BACKGROUND_ARGS: &[&str] = &["--background"];
@@ -38,6 +43,31 @@ pub fn exe_from_install_location(value: &str) -> Result<PathBuf, String> {
     Ok(dir.join(EXE_NAME))
 }
 
+/// Install folder from the Uninstall entry's `DisplayIcon` (`<folder>\uninstallerIcon.ico`, not the exe).
+pub fn folder_from_display_icon(value: &str) -> Option<String> {
+    let path = Path::new(value.trim());
+    path.file_name()?;
+    Some(path.parent()?.to_string_lossy().into_owned())
+}
+
+/// Install folder from the Uninstall entry's `UninstallString`
+/// (`"<folder>\Uninstall RACE Insight.exe" /currentuser`).
+pub fn folder_from_uninstall_string(value: &str) -> Option<String> {
+    let rest = value.trim().strip_prefix('"')?;
+    let exe = &rest[..rest.find('"')?];
+    Some(Path::new(exe).parent()?.to_string_lossy().into_owned())
+}
+
+/// True when the installed version starts in the background. An unknown version is tried.
+pub fn supports_background(version: Option<&str>) -> bool {
+    let Some(v) = version else { return true };
+    let mut parts = v.trim().split(['.', '-', '+']).map(|p| p.parse::<u32>().ok());
+    match (parts.next().flatten(), parts.next().flatten(), parts.next().flatten()) {
+        (Some(a), Some(b), Some(c)) => (a, b, c) >= MIN_BACKGROUND_VERSION,
+        _ => true,
+    }
+}
+
 /// Default install folders, used when the registry has no usable value.
 pub fn fallback_candidates(local_app_data: Option<&Path>, program_files: Option<&Path>) -> Vec<PathBuf> {
     let mut out = Vec::new();
@@ -61,19 +91,43 @@ pub fn resolve(registry_values: &[String], fallbacks: &[PathBuf]) -> Option<Path
 }
 
 #[cfg(windows)]
-fn registry_values() -> Vec<String> {
-    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+fn open_keys(path: &str) -> Vec<winreg::RegKey> {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
     use winreg::RegKey;
-    [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
-        .into_iter()
-        .filter_map(|root| RegKey::predef(root).open_subkey(INSTALL_KEY).ok())
-        .filter_map(|key| key.get_value::<String, _>(INSTALL_VALUE).ok())
-        .collect()
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER).open_subkey(path).ok();
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let lm64 = hklm.open_subkey_with_flags(path, KEY_READ | KEY_WOW64_64KEY).ok();
+    let lm32 = hklm.open_subkey_with_flags(path, KEY_READ | KEY_WOW64_32KEY).ok();
+    [hkcu, lm64, lm32].into_iter().flatten().collect()
+}
+
+/// Candidate install folders from the registry, in the order RACE Insight documents.
+#[cfg(windows)]
+fn registry_values() -> Vec<String> {
+    let text = |k: &winreg::RegKey, name: &str| k.get_value::<String, _>(name).ok();
+    let mut out: Vec<String> = open_keys(INSTALL_KEY).iter().filter_map(|k| text(k, INSTALL_VALUE)).collect();
+    for k in open_keys(UNINSTALL_KEY) {
+        out.extend(text(&k, INSTALL_VALUE));
+        out.extend(text(&k, "DisplayIcon").as_deref().and_then(folder_from_display_icon));
+        out.extend(text(&k, "UninstallString").as_deref().and_then(folder_from_uninstall_string));
+    }
+    out
 }
 
 #[cfg(not(windows))]
 fn registry_values() -> Vec<String> {
     Vec::new()
+}
+
+/// Installed version from the Uninstall entry, if recorded.
+#[cfg(windows)]
+pub fn installed_version() -> Option<String> {
+    open_keys(UNINSTALL_KEY).iter().find_map(|k| k.get_value::<String, _>("DisplayVersion").ok())
+}
+
+#[cfg(not(windows))]
+pub fn installed_version() -> Option<String> {
+    None
 }
 
 /// The installed RACE Insight program, if any.
@@ -132,6 +186,31 @@ mod tests {
     }
 
     #[test]
+    fn uninstall_entry_folders() {
+        assert_eq!(
+            folder_from_display_icon(r"C:\Apps\RACE Insight\uninstallerIcon.ico").as_deref(),
+            Some(r"C:\Apps\RACE Insight")
+        );
+        assert_eq!(
+            folder_from_uninstall_string(r#""C:\Apps\RACE Insight\Uninstall RACE Insight.exe" /currentuser"#).as_deref(),
+            Some(r"C:\Apps\RACE Insight")
+        );
+        assert_eq!(folder_from_uninstall_string(r"C:\Apps\Uninstall.exe"), None, "unquoted is not trusted");
+        assert_eq!(folder_from_display_icon(""), None);
+    }
+
+    #[test]
+    fn background_needs_0_4_6() {
+        assert!(!supports_background(Some("0.4.5")));
+        assert!(!supports_background(Some("0.3.9")));
+        assert!(supports_background(Some("0.4.6")));
+        assert!(supports_background(Some("0.10.0")));
+        assert!(supports_background(Some("1.0.0-beta.1")));
+        assert!(supports_background(None), "unknown version is tried");
+        assert!(supports_background(Some("dev")), "unparsable version is tried");
+    }
+
+    #[test]
     fn found_through_registry_first() {
         let tmp = tempfile::tempdir().unwrap();
         let reg_exe = install(&tmp.path().join("Custom"));
@@ -182,5 +261,6 @@ mod live {
     fn live_find() {
         println!("registry: {:?}", super::registry_values());
         println!("found: {:?}", super::find());
+        println!("version: {:?}", super::installed_version());
     }
 }

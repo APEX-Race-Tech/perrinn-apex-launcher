@@ -569,10 +569,20 @@ pub fn run() {
             let installed = race_insight::find();
             if inner.settings.lock().unwrap().records_with_race_insight(installed.is_some()) {
                 if let Some(exe) = installed {
-                    *inner.race_insight_note.lock().unwrap() = Some(match race_insight::start_background(&exe) {
-                        Ok(()) => "RACE Insight is recording in the background.".into(),
-                        Err(e) => e,
-                    });
+                    let version = race_insight::installed_version();
+                    let note = if !race_insight::supports_background(version.as_deref()) {
+                        // Older versions ignore --background and would open their full window.
+                        format!(
+                            "RACE Insight {} opens a full window, so it was not started. Update RACE Insight to 0.4.6 or newer to record in the background.",
+                            version.unwrap_or_default()
+                        )
+                    } else {
+                        match race_insight::start_background(&exe) {
+                            Ok(()) => "RACE Insight is recording in the background.".into(),
+                            Err(e) => e,
+                        }
+                    };
+                    *inner.race_insight_note.lock().unwrap() = Some(note);
                 }
             }
             app.manage::<AppState>(Arc::new(inner));
