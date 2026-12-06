@@ -10,6 +10,7 @@ pub mod game;
 pub mod game_update;
 pub mod paths;
 pub mod prefs;
+pub mod race_insight;
 pub mod settings;
 pub mod tracks;
 pub mod unity_build;
@@ -27,6 +28,7 @@ struct Inner {
     game: Arc<Mutex<game::GameState>>,
     build: Arc<Mutex<unity_build::BuildState>>,
     download: Arc<Mutex<DownloadState>>,
+    race_insight_note: Mutex<Option<String>>,
 }
 
 /// First download of the game project (git clone), followed in the status poll.
@@ -86,6 +88,8 @@ struct LauncherState {
     monitors: Vec<MonitorInfo>,
     tracks: &'static [tracks::Track],
     race_insight: bool,
+    /// Result of starting RACE Insight when the launcher opened, if it was started.
+    race_insight_note: Option<String>,
     summary: String,
     player_args: Vec<String>,
 }
@@ -138,6 +142,7 @@ fn snapshot(app: &AppHandle, state: &AppState) -> LauncherState {
         monitors: mons,
         tracks: tracks::TRACKS,
         race_insight: paths::find_race_insight().is_some(),
+        race_insight_note: state.race_insight_note.lock().unwrap().clone(),
     }
 }
 
@@ -394,6 +399,16 @@ fn open_build_log(state: State<'_, AppState>) -> Result<(), String> {
     open_in_explorer(&dir)
 }
 
+/// Opens the RACE Insight product page in the default browser. The address is fixed.
+#[tauri::command]
+fn open_race_insight_page() -> Result<(), String> {
+    std::process::Command::new("explorer.exe")
+        .arg(race_insight::PRODUCT_PAGE)
+        .spawn()
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn open_race_insight() -> Result<(), String> {
     let exe = paths::find_race_insight().ok_or("RACE Insight is not installed.")?;
@@ -548,7 +563,18 @@ pub fn run() {
                 game: Arc::new(Mutex::new(game::GameState::default())),
                 build: Arc::new(Mutex::new(unity_build::BuildState::default())),
                 download: Arc::new(Mutex::new(DownloadState::default())),
+                race_insight_note: Mutex::new(None),
             };
+            // Start RACE Insight in the background so it records the session, when chosen.
+            let installed = race_insight::find();
+            if inner.settings.lock().unwrap().records_with_race_insight(installed.is_some()) {
+                if let Some(exe) = installed {
+                    *inner.race_insight_note.lock().unwrap() = Some(match race_insight::start_background(&exe) {
+                        Ok(()) => "RACE Insight is recording in the background.".into(),
+                        Err(e) => e,
+                    });
+                }
+            }
             app.manage::<AppState>(Arc::new(inner));
             Ok(())
         })
@@ -564,6 +590,7 @@ pub fn run() {
             open_logs,
             open_build_log,
             open_race_insight,
+            open_race_insight_page,
             check_game_update,
             apply_game_update,
             download_game,

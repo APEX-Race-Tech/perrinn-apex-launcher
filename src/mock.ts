@@ -26,6 +26,7 @@ let state: LauncherState = {
     quality: "high",
     displayTarget: "monitor",
     liveLink: true,
+    recordWithRaceInsight: null,
     gameRepo: { url: "https://github.com/APEX-Race-Tech/project-424-unity.git", branch: "race-insight-live-link" },
   },
   player: scenario === "empty" || dev ? null : {
@@ -41,7 +42,8 @@ let state: LauncherState = {
     { number: 2, name: "\\\\.\\DISPLAY2", width: 1920, height: 1080, primary: false },
   ],
   tracks,
-  raceInsight: true,
+  raceInsight: scenario !== "empty",
+  raceInsightNote: scenario === "empty" ? null : "RACE Insight is recording in the background.",
   summary: "Borderless full screen · 2560 × 1440 · Monitor 1",
   playerArgs: [],
 };

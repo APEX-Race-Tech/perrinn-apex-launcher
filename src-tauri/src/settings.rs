@@ -96,6 +96,9 @@ pub struct Settings {
     pub quality: Quality,
     pub display_target: DisplayTarget,
     pub live_link: bool,
+    /// Start RACE Insight in the background when the launcher opens, so it records the session.
+    /// `None` until the driver chooses: then it is on when RACE Insight is installed.
+    pub record_with_race_insight: Option<bool>,
     /// GitHub repository and branch the game project is downloaded and updated from.
     pub game_repo: crate::game_update::GameRepo,
 }
@@ -113,6 +116,7 @@ impl Default for Settings {
             quality: Quality::High,
             display_target: DisplayTarget::Monitor,
             live_link: true,
+            record_with_race_insight: None,
             game_repo: crate::game_update::GameRepo::default(),
         }
     }
@@ -131,6 +135,7 @@ pub struct UiSettings {
     pub quality: Quality,
     pub display_target: DisplayTarget,
     pub live_link: bool,
+    pub record_with_race_insight: Option<bool>,
     pub game_repo: crate::game_update::GameRepo,
 }
 
@@ -157,6 +162,9 @@ impl Settings {
         self.quality = ui.quality;
         self.display_target = ui.display_target;
         self.live_link = ui.live_link;
+        if ui.record_with_race_insight.is_some() {
+            self.record_with_race_insight = ui.record_with_race_insight;
+        }
         self.game_repo = ui.game_repo;
         Ok(())
     }
@@ -176,6 +184,11 @@ impl Settings {
             self.game_repo = crate::game_update::GameRepo::default();
         }
         self
+    }
+
+    /// Whether to start RACE Insight with the launcher: the driver's choice, else on when installed.
+    pub fn records_with_race_insight(&self, installed: bool) -> bool {
+        installed && self.record_with_race_insight.unwrap_or(true)
     }
 
     pub fn load(path: &Path) -> Settings {
@@ -212,6 +225,7 @@ mod tests {
             quality: s.quality,
             display_target: s.display_target,
             live_link: true,
+            record_with_race_insight: None,
             game_repo: s.game_repo,
         }
     }
@@ -265,6 +279,23 @@ mod tests {
         ok.game_repo.branch = "master".into();
         assert!(s.apply_ui(ok, 1).is_ok());
         assert_eq!(s.game_repo.branch, "master");
+    }
+
+    #[test]
+    fn race_insight_recording_defaults_to_installed() {
+        let mut s = Settings::default();
+        assert!(s.records_with_race_insight(true), "on by default when installed");
+        assert!(!s.records_with_race_insight(false), "never when not installed");
+        let mut off = ui();
+        off.record_with_race_insight = Some(false);
+        s.apply_ui(off, 1).unwrap();
+        assert!(!s.records_with_race_insight(true));
+        s.apply_ui(ui(), 1).unwrap();
+        assert_eq!(s.record_with_race_insight, Some(false), "no value from the UI keeps the choice");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).record_with_race_insight, Some(false), "persisted");
     }
 
     #[test]

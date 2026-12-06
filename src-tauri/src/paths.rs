@@ -187,16 +187,9 @@ pub fn player_log_dir(company: &str, product: &str) -> Option<PathBuf> {
     Some(PathBuf::from(home).join("AppData").join("LocalLow").join(company).join(product))
 }
 
-/// RACE Insight's installed program, if present (per-user install first, then all-users).
+/// RACE Insight's installed program, if present. See [`crate::race_insight::find`].
 pub fn find_race_insight() -> Option<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        candidates.push(PathBuf::from(local).join("Programs").join("RACE Insight").join("RACE Insight.exe"));
-    }
-    if let Some(pf) = std::env::var_os("ProgramFiles") {
-        candidates.push(PathBuf::from(pf).join("RACE Insight").join("RACE Insight.exe"));
-    }
-    candidates.into_iter().find(|p| p.is_file())
+    crate::race_insight::find()
 }
 
 /// Output folder for a developer build of one circuit: `<project>\Builds\Launcher\<track>`.

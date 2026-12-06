@@ -15,6 +15,7 @@ Screens from the UI with sample data (`npm run dev:ui`). More: [developer mode w
   - **Built game**: point to `Project 424.exe` in a built game folder. The launcher reads which track the build starts on.
   - **Unity project** (developer mode): point to the project folder. The launcher builds the chosen track with Unity in batch mode, only when the project changed since the last build, shows progress and the build log, then starts the game.
 - **Settings outside the game**: monitor, resolution, window mode, graphics preset, VR headset, Live Link. Remembered between runs.
+- **RACE Insight recording**: with **Start RACE Insight to record sessions** on (default when RACE Insight is installed), the launcher starts `RACE Insight.exe --background` when it opens: no window, tray icon, recording on. The program path comes from the `InstallLocation` value RACE Insight's installer writes (HKCU, then HKLM, key `Softwareb6e3a16-fb38-5bd8-a6b8-0aaeccac286f`), else `%LOCALAPPDATA%\Programs\RACE Insight`. It is started directly, detached, and keeps running when the launcher closes.
 - **Status**: game running or not, open the game's log folder, open RACE Insight if it is installed.
 - **Updates**, offered on start and applied only when you click:
   - **Game**: the launcher fetches the game's GitHub branch and shows the new changes. **Update** fast-forwards your project; the next Drive rebuilds it.
@@ -134,6 +135,7 @@ Self-update works for the installed launcher (NSIS installer). The portable exe 
 | `src-tauri/src/game.rs` | Starting the game and tracking it |
 | `src-tauri/src/tracks.rs` | Circuits, detection in a built game |
 | `src-tauri/src/settings.rs` | Saved settings and checks on UI values |
+| `src-tauri/src/race_insight.rs` | Finding RACE Insight and starting it in the background |
 | `src-tauri/src/game_update.rs` | Game download, update check and fast-forward with Git; build script install |
 | `src-tauri/unity/` | The Unity build script the launcher adds to the project |
 | `src/App.tsx`, `src/styles.css` | The UI |

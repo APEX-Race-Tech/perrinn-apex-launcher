@@ -334,6 +334,23 @@ export default function App() {
               checked={s.liveLink}
               onChange={(liveLink) => update({ liveLink })}
             />
+            <Toggle
+              label="Start RACE Insight to record sessions"
+              hint={state.raceInsight
+                ? "Opens RACE Insight minimized to the tray when the launcher starts."
+                : "RACE Insight is not installed."}
+              checked={state.raceInsight && (s.recordWithRaceInsight ?? true)}
+              disabled={!state.raceInsight}
+              onChange={(recordWithRaceInsight) => update({ recordWithRaceInsight })}
+            />
+            {!state.raceInsight && (
+              <p className="note">
+                <button type="button" className="link" onClick={() => api.openRaceInsightPage().catch(fail)}>
+                  Get RACE Insight at apexracetech.in
+                </button>
+              </p>
+            )}
+            {state.raceInsight && state.raceInsightNote && <p className="note">{state.raceInsightNote}</p>}
           </Group>
 
           <Group title="Display">
@@ -615,7 +632,9 @@ function Choice<T extends string>({ legend, value, options, onChange }: {
   );
 }
 
-function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ label, hint, checked, onChange, disabled = false }: {
+  label: string; hint: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean;
+}) {
   const id = useId();
   return (
     <div className="toggle-row">
@@ -630,6 +649,7 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint: strin
         aria-checked={checked}
         aria-describedby={`${id}-hint`}
         className={`switch ${checked ? "on" : ""}`}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
       >
         <span className="knob" />

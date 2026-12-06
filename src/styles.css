@@ -184,6 +184,7 @@ select:hover { border-color: var(--muted); }
 .switch.on { background: var(--accent); border-color: var(--accent); justify-content: flex-start; }
 .switch.on .knob { transform: translateX(34px); background: var(--on-accent); }
 .switch.on .switch-text { color: var(--on-accent); font-weight: 600; }
+.switch:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Status bar */
 .statusbar {

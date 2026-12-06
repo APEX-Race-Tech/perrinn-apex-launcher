@@ -18,6 +18,7 @@ export interface Settings {
   quality: Quality;
   displayTarget: DisplayTarget;
   liveLink: boolean;
+  recordWithRaceInsight: boolean | null;
   gameRepo: GameRepo;
 }
 
@@ -42,6 +43,7 @@ export interface LauncherState {
   monitors: Monitor[];
   tracks: Track[];
   raceInsight: boolean;
+  raceInsightNote: string | null;
   summary: string;
   playerArgs: string[];
 }
@@ -88,6 +90,7 @@ export const api = {
   openLogs: () => call<void>("open_logs"),
   openBuildLog: () => call<void>("open_build_log"),
   openRaceInsight: () => call<void>("open_race_insight"),
+  openRaceInsightPage: () => call<void>("open_race_insight_page"),
   checkGameUpdate: () => call<GameUpdate>("check_game_update"),
   applyGameUpdate: () => call<number>("apply_game_update"),
   downloadGame: (chooseFolder: boolean) => call<void>("download_game", { chooseFolder }),
